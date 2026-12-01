@@ -1,14 +1,12 @@
-# Manual promotion to prod: Actions -> promote -> "Run workflow".
-# Deploys the SAME commit that dev is running (the newest main, or the SHA you type),
-# so prod gets exactly the code that was tested and checked on dev.
-# Typing an older SHA = rollback.
-# (On public repos or paid plans you would use an environment with "Required reviewers" instead.)
-name: promote
+# Rollback: Actions -> rollback -> "Run workflow", type an older commit SHA from main.
+# Redeploys that exact version of the code to prod. Normal releases go through deploy.yml (Approve after dev).
+# This job uses the "prod" environment too, so it also waits for a person to approve.
+name: rollback
 on:
   workflow_dispatch:
     inputs:
       sha:
-        description: "Commit SHA to promote (leave empty = latest main)"
+        description: "Commit SHA to put back on prod (must be on main; empty = latest main)"
         required: false
         default: ""
 
@@ -40,10 +38,10 @@ jobs:
           credentials_json: ${{ secrets.GCP_SA_KEY }}   # service-account key stored as an encrypted GitHub Secret
       - uses: google-github-actions/setup-gcloud@v2
       - id: deploy
-        name: Deploy the same commit to Cloud Run functions (prod)
+        name: Deploy that commit to Cloud Run functions (prod)
         run: |
           SHA=$(git rev-parse HEAD)
-          echo "Promoting commit $SHA"
+          echo "Rolling prod to commit $SHA"
           gcloud functions deploy sales-api-prod --gen2 --runtime python312 \
             --region "$REGION" --project "$PROJECT_ID" \
             --source . --entry-point sales_api --trigger-http --allow-unauthenticated \
