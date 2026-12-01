@@ -58,8 +58,8 @@ Done (key mode). Next:
        Secrets   tab: GCP_SA_KEY     = <contents of that JSON file>
        Variables tab: GCP_PROJECT_ID = ${PROJECT_ID}
                       GCP_REGION     = ${REGION}
-  3. Settings -> Environments: create "dev" and "prod".
-     Prod is promoted with the manual promote.yml workflow (Required reviewers need a public repo or GitHub Enterprise).
+  3. Settings -> Environments: create "dev" and "prod"; on "prod" add yourself as a Required reviewer.
+     Settings -> Rules -> Rulesets: protect main (PR required, status check "test", bypass = Repository admin).
 OUT
   exit 0
 fi
@@ -90,5 +90,5 @@ Done. In GitHub: repo -> Settings -> Secrets and variables -> Actions -> "Variab
   DEPLOY_SA      = ${SA}
 
 Then Settings -> Environments: create "dev" and "prod".
-Switch the auth steps in deploy.yml / promote.yml to workload_identity_provider + service_account.
+Switch the auth steps in deploy.yml / rollback.yml to workload_identity_provider + service_account.
 OUT
