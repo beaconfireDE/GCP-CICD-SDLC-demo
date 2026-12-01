@@ -8,7 +8,8 @@ import os
 import functions_framework
 
 # >>> Edit this line during the live demo <<<
-MESSAGE = "Sales API v1: hello from Cloud Run functions"
+MESSAGE = MESSAGE = "Sales API v2: via Actions"
+
 
 
 @functions_framework.http
