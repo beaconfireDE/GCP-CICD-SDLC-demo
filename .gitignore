@@ -1,0 +1,8 @@
+__pycache__/
+.pytest_cache/
+.venv/
+.env
+
+# GCP keys: never commit
+*-key.json
+gcp-keys/

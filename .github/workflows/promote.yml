@@ -1,0 +1,54 @@
+# Manual promotion to prod: Actions -> promote -> "Run workflow".
+# Deploys the SAME commit that dev is running (the newest main, or the SHA you type),
+# so prod gets exactly the code that was tested and checked on dev.
+# Typing an older SHA = rollback.
+# (On public repos or paid plans you would use an environment with "Required reviewers" instead.)
+name: promote
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Commit SHA to promote (leave empty = latest main)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+  REGION: ${{ vars.GCP_REGION }}
+
+jobs:
+  deploy-prod:
+    runs-on: ubuntu-latest
+    environment:
+      name: prod
+      url: ${{ steps.deploy.outputs.url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha || github.sha }}   # the exact commit to release
+          fetch-depth: 0                          # full history, to check the commit is on main
+      - name: Check the commit is on main
+        run: |
+          git fetch -q origin main
+          git merge-base --is-ancestor HEAD origin/main \
+            || { echo "::error::$(git rev-parse --short HEAD) is not on main. Only merged code goes to prod."; exit 1; }
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}   # service-account key stored as an encrypted GitHub Secret
+      - uses: google-github-actions/setup-gcloud@v2
+      - id: deploy
+        name: Deploy the same commit to Cloud Run functions (prod)
+        run: |
+          SHA=$(git rev-parse HEAD)
+          echo "Promoting commit $SHA"
+          gcloud functions deploy sales-api-prod --gen2 --runtime python312 \
+            --region "$REGION" --project "$PROJECT_ID" \
+            --source . --entry-point sales_api --trigger-http --allow-unauthenticated \
+            --set-env-vars "APP_ENV=prod,GIT_SHA=${SHA}" --quiet
+          URL=$(gcloud functions describe sales-api-prod --gen2 --region "$REGION" --project "$PROJECT_ID" \
+            --format='value(serviceConfig.uri)')
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+          curl -fsS "$URL/"

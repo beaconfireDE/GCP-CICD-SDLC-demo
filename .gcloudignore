@@ -1,0 +1,12 @@
+# Files NOT uploaded to Google Cloud when the function is deployed (only main.py + requirements.txt are needed)
+.gcloudignore
+.git
+.gitignore
+.github/
+tests/
+scripts/
+*.md
+requirements-dev.txt
+.venv/
+__pycache__/
+.pytest_cache/

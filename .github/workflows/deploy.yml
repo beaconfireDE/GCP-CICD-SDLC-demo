@@ -1,0 +1,62 @@
+# CD: runs when code lands on main (i.e. right after a PR is merged).
+# test -> deploy the code in main.py to dev as a Cloud Run function.
+# Prod is a separate, manual step: Actions -> promote -> Run workflow (promote.yml).
+name: deploy
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:      # also allows a manual "Run workflow" button
+
+# Auth: the GCP service-account key lives in the GitHub Secret GCP_SA_KEY (never in the code).
+# Production teams prefer Workload Identity Federation (no long-lived key); see README.
+permissions:
+  contents: read
+
+env:
+  PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+  REGION: ${{ vars.GCP_REGION }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest -q
+
+  deploy-dev:
+    needs: test           # only deploy if the tests passed
+    runs-on: ubuntu-latest
+    environment:
+      name: dev
+      url: ${{ steps.deploy.outputs.url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}   # service-account key stored as an encrypted GitHub Secret
+      - uses: google-github-actions/setup-gcloud@v2
+      - id: deploy
+        name: Deploy main.py to Cloud Run functions (dev)
+        run: |
+          # Uploads main.py + requirements.txt (see .gcloudignore); Google builds and runs it
+          gcloud functions deploy sales-api-dev --gen2 --runtime python312 \
+            --region "$REGION" --project "$PROJECT_ID" \
+            --source . --entry-point sales_api --trigger-http --allow-unauthenticated \
+            --set-env-vars "APP_ENV=dev,GIT_SHA=${GITHUB_SHA}" --quiet
+          URL=$(gcloud functions describe sales-api-dev --gen2 --region "$REGION" --project "$PROJECT_ID" \
+            --format='value(serviceConfig.uri)')
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+      - name: Smoke test
+        run: |
+          CODE=$(curl -s -o /dev/null -w "%{http_code}" "${{ steps.deploy.outputs.url }}/health")
+          echo "GET /health -> $CODE"
+          if [ "$CODE" = "200" ]; then exit 0; fi
+          if [ "$CODE" = "403" ]; then
+            echo "::warning::Function is private (org policy blocks public access). View it with: gcloud run services proxy sales-api-dev --region $REGION"
+            exit 0
+          fi
+          exit 1
