@@ -1,6 +1,6 @@
 # CD: runs when code lands on main (i.e. right after a PR is merged).
-# test -> deploy the code in main.py to dev as a Cloud Run function.
-# Prod is a separate, manual step: Actions -> promote -> Run workflow (promote.yml).
+# test -> deploy main.py to dev -> WAIT for a person to approve -> deploy the same commit to prod.
+# The approval comes from the "prod" environment (Settings -> Environments -> prod -> Required reviewers).
 name: deploy
 on:
   push:
@@ -60,3 +60,27 @@ jobs:
             exit 0
           fi
           exit 1
+
+  deploy-prod:
+    needs: deploy-dev     # only after dev is deployed and its smoke test passed
+    runs-on: ubuntu-latest
+    environment:
+      name: prod          # Required reviewers on this environment: the run pauses here until someone clicks Approve
+      url: ${{ steps.deploy.outputs.url }}
+    steps:
+      - uses: actions/checkout@v4   # the same commit dev is running
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}   # service-account key stored as an encrypted GitHub Secret
+      - uses: google-github-actions/setup-gcloud@v2
+      - id: deploy
+        name: Deploy the same commit to Cloud Run functions (prod)
+        run: |
+          gcloud functions deploy sales-api-prod --gen2 --runtime python312 \
+            --region "$REGION" --project "$PROJECT_ID" \
+            --source . --entry-point sales_api --trigger-http --allow-unauthenticated \
+            --set-env-vars "APP_ENV=prod,GIT_SHA=${GITHUB_SHA}" --quiet
+          URL=$(gcloud functions describe sales-api-prod --gen2 --region "$REGION" --project "$PROJECT_ID" \
+            --format='value(serviceConfig.uri)')
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+          curl -fsS "$URL/"

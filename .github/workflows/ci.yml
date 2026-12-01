@@ -1,5 +1,5 @@
-# CI: runs on every Pull Request into main. A red check here should block the merge
-# (turn on branch protection -> "Require status checks to pass": test).
+# CI: runs on every Pull Request into main. A red check here blocks the merge
+# (the ruleset on main requires the status check "test" to pass).
 name: ci
 on:
   pull_request:
