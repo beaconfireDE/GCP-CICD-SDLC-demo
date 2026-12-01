@@ -8,9 +8,7 @@ import os
 import functions_framework
 
 # >>> Edit this line during the live demo <<<
-# MESSAGE = MESSAGE = "Sales API v2: via Actions"
-MESSAGE = "hello"
-
+MESSAGE = MESSAGE = "Sales API v2: via Actions"
 
 
 
